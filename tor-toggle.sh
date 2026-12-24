@@ -1,50 +1,48 @@
 #!/usr/bin/env bash
-set -e
+set -Eeuo pipefail
 
 cd "$HOME/tower-desktop"
+mkdir -p logs
 
 MODE="${1:-}"
+STATE_FILE="$HOME/tower-desktop/.tor-enabled"
+PROFILE="$HOME/tower-chromium-clean"
 
 if [[ "$MODE" != "on" && "$MODE" != "off" ]]; then
-  echo "Usage: ./tor-toggle.sh on"
-  echo "   or: ./tor-toggle.sh off"
-  exit 1
+  echo "Usage: ./tor-toggle.sh on|off" >&2
+  exit 2
 fi
 
 if [[ "$MODE" == "on" ]]; then
-  if ! ss -lnt | grep -q '127.0.0.1:9050'; then
+  if ! ss -lnt 2>/dev/null | grep -q '127.0.0.1:9050'; then
     sudo service tor start
   fi
+  for _ in {1..15}; do
+    ss -lnt 2>/dev/null | grep -q '127.0.0.1:9050' && break
+    sleep 1
+  done
+  if ! ss -lnt 2>/dev/null | grep -q '127.0.0.1:9050'; then
+    echo "Tor did not start listening on 127.0.0.1:9050." >&2
+    exit 1
+  fi
+  touch "$STATE_FILE"
+else
+  rm -f "$STATE_FILE"
 fi
 
-python3 - "$MODE" <<'PY'
-from pathlib import Path
-import sys
-
-mode = sys.argv[1]
-p = Path("browser.js")
-s = p.read_text()
-proxy = '        "--proxy-server=socks5://127.0.0.1:9050",'
-
-if mode == "on":
-    if proxy not in s:
-        marker = '        "--load-extension=/home/codespace/tower-extensions",'
-        if marker not in s:
-            raise SystemExit("Could not find browser extension setting. No changes made.")
-        s = s.replace(marker, marker + "\n" + proxy, 1)
-else:
-    s = s.replace(proxy + "\n", "")
-    s = s.replace(proxy, "")
-
-p.write_text(s)
-print("Tor " + mode.upper() + " configured.")
-PY
-
-pkill -f '[n]ode browser.js' || true
+# Stop the controller and only Chromium using TOWER's dedicated profile.
+pkill -f '[n]ode browser.js' 2>/dev/null || true
+sleep 2
+pkill -f "$PROFILE" 2>/dev/null || true
 sleep 2
 
-nohup env DISPLAY=:1 PULSE_SINK=TowerAudio node browser.js \
-  > logs/browser.log 2>&1 < /dev/null &
+if pgrep -af "$PROFILE" >/dev/null; then
+  echo "A Chromium process is still using the TOWER profile; not starting a second copy." >&2
+  pgrep -af "$PROFILE" >&2
+  exit 1
+fi
 
-sleep 3
-echo "TOWER browser restarted. Tor is $MODE."
+nohup env DISPLAY=:1 PULSE_SINK=TowerAudio node browser.js \
+  >> logs/browser.log 2>&1 < /dev/null &
+
+echo "TOWER browser restart requested. Tor is $MODE."
