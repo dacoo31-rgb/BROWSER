@@ -19,8 +19,8 @@ const TOKEN = (() => {
   }
 })();
 
-const torEnabled = fs.readFileSync(__filename, "utf8")
-  .includes('"--proxy-server=socks5://127.0.0.1:9050"');
+const TOR_STATE_FILE = `${ROOT}/.tor-enabled`;
+const torEnabled = fs.existsSync(TOR_STATE_FILE);
 
 const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -56,7 +56,7 @@ const server = http.createServer((req, res) => {
   }, 500);
 });
 
-server.listen(PORT, "0.0.0.0", async () => {
+server.listen(PORT, "127.0.0.1", async () => {
   try {
     const context = await chromium.launchPersistentContext(
       "/home/codespace/tower-chromium-clean",
