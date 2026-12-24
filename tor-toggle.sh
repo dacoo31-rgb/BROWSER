@@ -15,7 +15,10 @@ fi
 
 if [[ "$MODE" == "on" ]]; then
   if ! ss -lnt 2>/dev/null | grep -q '127.0.0.1:9050'; then
-    sudo service tor start
+    if ! sudo -n service tor start; then
+      echo "Could not start Tor without an interactive sudo prompt. Run: sudo service tor start" >&2
+      exit 1
+    fi
   fi
   for _ in {1..15}; do
     ss -lnt 2>/dev/null | grep -q '127.0.0.1:9050' && break
@@ -33,12 +36,12 @@ fi
 # Stop the controller and only Chromium using TOWER's dedicated profile.
 pkill -f '[n]ode browser.js' 2>/dev/null || true
 sleep 2
-pkill -f "$PROFILE" 2>/dev/null || true
+pkill -f "[t]ower-chromium-clean" 2>/dev/null || true
 sleep 2
 
-if pgrep -af "$PROFILE" >/dev/null; then
+if pgrep -af "[t]ower-chromium-clean" >/dev/null; then
   echo "A Chromium process is still using the TOWER profile; not starting a second copy." >&2
-  pgrep -af "$PROFILE" >&2
+  pgrep -af "[t]ower-chromium-clean" >&2
   exit 1
 fi
 
