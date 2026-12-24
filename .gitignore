@@ -3,3 +3,5 @@ logs/
 .tower-control-token
 *.backup
 *.before-*
+
+.tor-enabled
